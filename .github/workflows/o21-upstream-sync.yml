@@ -1,0 +1,44 @@
+# Office 21: keep this CIPP fork in step with upstream.
+#
+# Weekly, merges upstream's default branch into this fork's default branch
+# (the same as the "Sync fork" button). The merge is a push, so the existing
+# Azure deploy workflow then runs and ships the new version.
+#
+# Needs repo secret UPSTREAM_SYNC_TOKEN: a fine-grained PAT scoped to the two
+# CIPP forks only, with Contents: read/write and Workflows: read/write.
+# GITHUB_TOKEN cannot be used: its pushes do not trigger the deploy workflow,
+# and it cannot merge upstream changes to .github/workflows.
+#
+# If upstream and this fork conflict, the merge fails, nothing is pushed and
+# GitHub emails the failure; resolve with the Sync fork button by hand.
+name: o21 upstream sync
+
+on:
+  schedule:
+    - cron: '0 3 * * 1' # Mondays 03:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: o21-upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository_owner == 'gedelstyn'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Merge upstream into ${{ github.event.repository.default_branch }}
+        env:
+          GH_TOKEN: ${{ secrets.UPSTREAM_SYNC_TOKEN }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Repo secret UPSTREAM_SYNC_TOKEN is not set."
+            exit 1
+          fi
+          gh api -X POST "repos/$REPO/merge-upstream" -f branch="$BRANCH"
